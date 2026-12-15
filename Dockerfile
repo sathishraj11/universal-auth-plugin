@@ -18,8 +18,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 COPY package*.json ./
 COPY prisma ./prisma
-RUN npm ci --omit=dev
-RUN npm install --omit=dev --no-save --package-lock=false express@4.22.3 zod@4.6.7 @prisma/client@6.12.0 prisma@6.12.0
+RUN npm ci --include=dev
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/web/dist ./web/dist
