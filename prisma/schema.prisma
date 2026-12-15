@@ -77,3 +77,11 @@ model VerificationToken {
 
   @@index([userId, purpose])
 }
+
+model RateLimitBucket {
+  key        String   @id
+  timestamps BigInt[]
+  expiresAt  BigInt
+
+  @@index([expiresAt])
+}

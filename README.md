@@ -1,6 +1,10 @@
 # universal-auth-plugin
 
-A modular, hexagonal TypeScript authentication plugin. The core exposes framework-neutral authentication services and ports; adapters provide persistence, email, and OAuth integrations; the Express transport provides HTTP routes, validation, rate limiting, and tenant RBAC.
+A modular, hexagonal TypeScript authentication plugin for Node.js 20.19 or newer. The core exposes framework-neutral authentication services and ports; adapters provide persistence, email, and OAuth integrations; the Express transport provides HTTP routes, validation, rate limiting, and tenant RBAC.
+
+This repository includes a React setup builder that generates a configuration guide and Express/Prisma starter code for selected authentication options. A working auth-flow demo is available at `/demo`. These browser pages are companion examples; the published package remains an authentication library.
+
+For the product story, client-facing demo script, and implementation boundaries, see the [Product Demo Brief](./PRODUCT_DEMO_BRIEF.md).
 
 ## Architecture
 
@@ -20,9 +24,57 @@ A modular, hexagonal TypeScript authentication plugin. The core exposes framewor
 
 ## Quick Start
 
+### Run the API and browser client locally
+
+Install both sets of dependencies. Optionally copy `.env.example` to `.env` for local settings; production secrets must come from a secret manager or deployment environment.
+
 ```sh
-npm install universal-auth-plugin @prisma/client express zod cookie-parser
-npm install --save-dev prisma
+npm ci
+npm ci --prefix web
+cp .env.example .env
+```
+
+Set `JWT_ACCESS_SECRET` in `.env` to a random value of at least 32 bytes before starting the server:
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+```
+
+In one terminal, start the API:
+
+```sh
+npm run dev
+```
+
+In a second terminal, start the browser client:
+
+```sh
+npm run dev:web
+```
+
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173) for the setup builder, or [http://127.0.0.1:5173/demo](http://127.0.0.1:5173/demo) for the live auth-flow demo. The Vite development server proxies `/api` requests and refresh cookies to the API on port `3000`.
+
+To build both the package and client, then serve the client from the API:
+
+```sh
+npm run build:app
+npm run db:migrate
+npm start
+```
+
+Open [http://localhost:3000](http://localhost:3000) for the setup builder, or [http://localhost:3000/demo](http://localhost:3000/demo) for the live auth-flow demo. Local development uses in-memory storage; accounts disappear when the server restarts. Do not use the development server or its fallback secret in production.
+
+For a production deployment, use `npm run db:migrate` before starting the server. The migration creates the PostgreSQL tables and the shared rate-limit bucket.
+
+### Integrate the library into another application
+
+npm test
+npm --prefix web test
+npm --prefix web run lint
+npm run build:app
+```sh
+npm install universal-auth-plugin @prisma/client@6.12.0 express zod cookie-parser
+npm install --save-dev prisma@6.12.0
 ```
 
 Copy and apply the included Prisma schema, then instantiate the adapter and mount the auth router:

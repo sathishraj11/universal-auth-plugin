@@ -2,6 +2,7 @@ import { StorageAdapter } from './adapter.interface.js';
 import { CryptoEngine } from './crypto.js';
 import { EmailProvider } from './email.interface.js';
 import { AuthError } from './errors.js';
+import { normalizeEmail } from './identity.js';
 import { AuthPluginConfig, OrgRole, Organization, User, UserOrganization } from './types.js';
 
 export class AuthService {
@@ -64,6 +65,7 @@ export class AuthService {
   }
 
   async register(email: string, passwordPlain: string): Promise<{ user: User; verificationToken?: string }> {
+    email = normalizeEmail(email);
     const existing = await this.adapter.findUserByEmail(email);
     if (existing) {
       throw new AuthError('USER_ALREADY_EXISTS', 'An account with this email already exists.', 409);
@@ -90,7 +92,13 @@ export class AuthService {
     return { user, verificationToken: rawVerificationToken };
   }
 
-  async login(email: string, passwordPlain: string, userAgent?: string, ipAddress?: string): Promise<{ accessToken: string; refreshToken: string }> {
+  async login(
+    email: string,
+    passwordPlain: string,
+    userAgent?: string,
+    ipAddress?: string
+  ): Promise<{ accessToken: string; refreshToken: string; sessionId: string; refreshTokenExpiresAt: Date }> {
+    email = normalizeEmail(email);
     const user = await this.adapter.findUserByEmail(email);
     if (!user) {
       throw new AuthError('INVALID_CREDENTIALS', 'Invalid email or password.', 401);
@@ -111,7 +119,7 @@ export class AuthService {
     const expiryDays = this.config.refreshTokenExpiryDays || 7;
     const expiresAt = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000);
 
-    await this.adapter.createSession({
+    const session = await this.adapter.createSession({
       userId: user.id,
       refreshTokenHash,
       userAgent,
@@ -119,7 +127,7 @@ export class AuthService {
       expiresAt,
     });
 
-    return { accessToken, refreshToken };
+    return { accessToken, refreshToken, sessionId: session.id, refreshTokenExpiresAt: expiresAt };
   }
 
   async verifyEmail(rawToken: string): Promise<void> {
@@ -137,18 +145,24 @@ export class AuthService {
 
   async requestPasswordReset(email: string): Promise<void> {
     const emailProvider = this.requireEmailProvider();
+    email = normalizeEmail(email);
     const user = await this.adapter.findUserByEmail(email);
     if (!user) return;
 
     const { rawToken, tokenHash } = this.crypto.generateOpaqueToken();
     await this.adapter.deleteUserVerificationTokens(user.id, 'PASSWORD_RESET');
-    await this.adapter.saveVerificationToken({
+    const verificationToken = await this.adapter.saveVerificationToken({
       userId: user.id,
       tokenHash,
       purpose: 'PASSWORD_RESET',
       expiresAt: new Date(Date.now() + 60 * 60 * 1000),
     });
-    await emailProvider.sendPasswordResetEmail(user.email, rawToken);
+    try {
+      await emailProvider.sendPasswordResetEmail(user.email, rawToken);
+    } catch (error) {
+      await this.adapter.deleteVerificationToken(verificationToken.id);
+      throw error;
+    }
   }
 
   async resetPassword(rawToken: string, newPassword: string): Promise<void> {
@@ -173,14 +187,18 @@ export class AuthService {
     return this.emailProvider;
   }
 
-  async refreshSession(sessionId: string, rawRefreshToken: string): Promise<{ accessToken: string; refreshToken: string }> {
+  async refreshSession(sessionId: string, rawRefreshToken: string): Promise<{
+    accessToken: string;
+    refreshToken: string;
+    refreshTokenExpiresAt: Date;
+  }> {
     const session = await this.adapter.findSessionById(sessionId);
     if (!session || session.expiresAt < new Date()) {
       throw new AuthError('SESSION_REVOKED', 'Session expired or invalid.', 401);
     }
 
     const providedHash = this.crypto.hashOpaqueToken(rawRefreshToken);
-    if (providedHash !== session.refreshTokenHash) {
+    if (!this.crypto.opaqueTokensMatch(providedHash, session.refreshTokenHash)) {
       await this.adapter.invalidateSession(sessionId);
       throw new AuthError('INVALID_TOKEN', 'Security violation: Refresh token mismatch.', 401);
     }
@@ -197,6 +215,26 @@ export class AuthService {
 
     await this.adapter.rotateSession(session.id, newRefreshHash, newExpiresAt);
 
-    return { accessToken, refreshToken: newRawRefresh };
+    return { accessToken, refreshToken: newRawRefresh, refreshTokenExpiresAt: newExpiresAt };
+  }
+
+  async logout(sessionId: string, rawRefreshToken: string): Promise<void> {
+    const session = await this.adapter.findSessionById(sessionId);
+    if (
+      !session ||
+      session.expiresAt < new Date() ||
+      !this.crypto.opaqueTokensMatch(
+        this.crypto.hashOpaqueToken(rawRefreshToken),
+        session.refreshTokenHash
+      )
+    ) {
+      throw new AuthError('INVALID_TOKEN', 'Session credentials are invalid.', 401);
+    }
+
+    await this.adapter.invalidateSession(sessionId);
+  }
+
+  async logoutAll(userId: string): Promise<void> {
+    await this.adapter.invalidateAllUserSessions(userId);
   }
 }

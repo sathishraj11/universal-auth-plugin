@@ -6,6 +6,7 @@ import { InMemoryRateLimitStore, RateLimitStore, createAuthRateLimiter } from '.
 import {
   forgotPasswordBodySchema,
   loginBodySchema,
+  logoutBodySchema,
   refreshBodySchema,
   registerBodySchema,
   resetPasswordBodySchema,
@@ -49,14 +50,18 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
   router.post('/login', createAuthRateLimiter('login', rateLimitStore), validateRequest(loginBodySchema), async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { email, password } = req.body;
-      const { accessToken, refreshToken } = await authService.login(
+      const { accessToken, refreshToken, sessionId, refreshTokenExpiresAt } = await authService.login(
         email,
         password,
         req.headers['user-agent'],
         req.ip
       );
-      res.cookie('refreshToken', refreshToken, refreshCookieOptions(isProduction, cookieDomain));
-      res.json({ success: true, accessToken });
+      res.cookie('refreshToken', refreshToken, refreshCookieOptions(
+        isProduction,
+        cookieDomain,
+        refreshTokenExpiresAt
+      ));
+      res.json({ success: true, accessToken, sessionId });
     } catch (error) {
       next(error);
     }
@@ -75,8 +80,45 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
       }
 
       const tokens = await authService.refreshSession(sessionId, refreshToken);
-      res.cookie('refreshToken', tokens.refreshToken, refreshCookieOptions(isProduction, cookieDomain));
+      res.cookie('refreshToken', tokens.refreshToken, refreshCookieOptions(
+        isProduction,
+        cookieDomain,
+        tokens.refreshTokenExpiresAt
+      ));
       res.json({ success: true, accessToken: tokens.accessToken });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/logout', validateRequest(logoutBodySchema), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const refreshToken = req.cookies?.refreshToken || req.body?.refreshToken;
+      if (!refreshToken) {
+        sendValidationError(res, [{
+          field: 'refreshToken',
+          message: 'A refresh token is required in the body or cookie.',
+        }]);
+        return;
+      }
+
+      await authService.logout(req.body.sessionId, refreshToken);
+      res.clearCookie('refreshToken', refreshCookieClearOptions(isProduction, cookieDomain));
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/logout-all', createAuthGuard(crypto), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const user = (req as Request & { user?: { userId: string } }).user;
+      if (!user) {
+        throw new AuthError('INVALID_TOKEN', 'Unauthorized access.', 401);
+      }
+      await authService.logoutAll(user.userId);
+      res.clearCookie('refreshToken', refreshCookieClearOptions(isProduction, cookieDomain));
+      res.json({ success: true });
     } catch (error) {
       next(error);
     }
@@ -115,13 +157,25 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
   return router;
 }
 
-function refreshCookieOptions(isProduction: boolean, cookieDomain?: string) {
+function refreshCookieOptions(isProduction: boolean, cookieDomain?: string, expiresAt?: Date) {
   return {
     httpOnly: true,
     secure: isProduction,
     sameSite: 'lax' as const,
     path: '/api/auth',
-    maxAge: 7 * 24 * 60 * 60 * 1000,
+    maxAge: expiresAt
+      ? Math.max(0, expiresAt.getTime() - Date.now())
+      : 7 * 24 * 60 * 60 * 1000,
+    ...(cookieDomain ? { domain: cookieDomain } : {}),
+  };
+}
+
+function refreshCookieClearOptions(isProduction: boolean, cookieDomain?: string) {
+  return {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: 'lax' as const,
+    path: '/api/auth',
     ...(cookieDomain ? { domain: cookieDomain } : {}),
   };
 }

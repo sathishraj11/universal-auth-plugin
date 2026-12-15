@@ -1,6 +1,7 @@
 import { StorageAdapter } from './adapter.interface.js';
 import { CryptoEngine } from './crypto.js';
 import { AuthError } from './errors.js';
+import { normalizeEmail } from './identity.js';
 import { OAuthProviderName, OAuthStrategy } from './oauth.interface.js';
 import { AuthPluginConfig, User } from './types.js';
 
@@ -39,13 +40,14 @@ export class OAuthService {
       throw new AuthError('OAUTH_PROFILE_INVALID', 'The OAuth provider did not return a verified email address.', 401);
     }
 
-    let user = await this.adapter.findUserByEmail(profile.email);
+    const email = normalizeEmail(profile.email);
+    let user = await this.adapter.findUserByEmail(email);
     if (!user) {
       const passwordHash = await this.crypto.hashPassword(this.crypto.generateOpaqueToken().rawToken);
       try {
-        user = await this.adapter.createUser({ email: profile.email, passwordHash });
+        user = await this.adapter.createUser({ email, passwordHash });
       } catch (error) {
-        user = await this.adapter.findUserByEmail(profile.email);
+        user = await this.adapter.findUserByEmail(email);
         if (!user) throw error;
       }
     }

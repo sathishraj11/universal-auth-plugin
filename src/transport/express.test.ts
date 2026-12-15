@@ -127,7 +127,9 @@ test('POST /api/auth/login returns an access token and rejects invalid credentia
     password: 'correct horse battery staple',
   });
   assert.equal(response.status, 200);
-  assert.ok(((await response.json()) as { accessToken: string }).accessToken);
+  const body = await response.json() as { accessToken: string; sessionId: string };
+  assert.ok(body.accessToken);
+  assert.ok(body.sessionId);
   assert.ok(refreshTokenFrom(response));
 
   const rejected = await postJson(url, '/api/auth/login', {
@@ -149,8 +151,10 @@ test('POST /api/auth/refresh rotates the refresh cookie', async (t) => {
     password: 'correct horse battery staple',
   });
   const oldRefreshToken = refreshTokenFrom(loginResponse);
+  const loginBody = await loginResponse.json() as { sessionId: string };
+  assert.ok(adapter.lastCreatedSession);
+  assert.equal(loginBody.sessionId, adapter.lastCreatedSession?.id);
   const session = adapter.lastCreatedSession;
-  assert.ok(session);
 
   const response = await postJson(url, '/api/auth/refresh', {
     sessionId: session.id,
@@ -163,6 +167,48 @@ test('POST /api/auth/refresh rotates the refresh cookie', async (t) => {
   assert.notEqual(newRefreshToken, oldRefreshToken);
   const rotatedSession = await adapter.findSessionById(session.id);
   assert.equal(rotatedSession?.refreshTokenHash, crypto.hashOpaqueToken(newRefreshToken));
+});
+
+test('logout revokes the matching session and logout-all revokes every user session', async (t) => {
+  const { adapter, url } = await startTestServer(t);
+  await postJson(url, '/api/auth/register', {
+    email: 'person@example.com',
+    password: 'correct horse battery staple',
+  });
+
+  const firstLogin = await postJson(url, '/api/auth/login', {
+    email: 'person@example.com',
+    password: 'correct horse battery staple',
+  });
+  const firstTokens = await firstLogin.json() as { accessToken: string; sessionId: string };
+  const firstRefreshToken = refreshTokenFrom(firstLogin);
+  const secondLogin = await postJson(url, '/api/auth/login', {
+    email: 'person@example.com',
+    password: 'correct horse battery staple',
+  });
+  const secondTokens = await secondLogin.json() as { accessToken: string; sessionId: string };
+  const secondRefreshToken = refreshTokenFrom(secondLogin);
+
+  const logout = await postJson(url, '/api/auth/logout', {
+    sessionId: firstTokens.sessionId,
+    refreshToken: firstRefreshToken,
+  });
+  assert.equal(logout.status, 200);
+  assert.equal(await adapter.findSessionById(firstTokens.sessionId), null);
+  assert.ok(await adapter.findSessionById(secondTokens.sessionId));
+
+  const logoutAll = await fetch(`${url}/api/auth/logout-all`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${secondTokens.accessToken}` },
+  });
+  assert.equal(logoutAll.status, 200);
+  assert.equal(await adapter.findSessionById(secondTokens.sessionId), null);
+
+  const rejectedRefresh = await postJson(url, '/api/auth/refresh', {
+    sessionId: secondTokens.sessionId,
+    refreshToken: secondRefreshToken,
+  });
+  assert.equal(rejectedRefresh.status, 401);
 });
 
 test('protected profile accepts a valid Bearer token and rejects missing or invalid tokens', async (t) => {

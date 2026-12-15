@@ -32,7 +32,6 @@ interface AuthenticatedRequest extends Request {
 
 const databaseUrl = requiredEnv('DATABASE_URL');
 const accessSecret = requiredEnv('JWT_ACCESS_SECRET');
-requiredEnv('JWT_REFRESH_SECRET'); // Reserved for host-owned refresh JWTs; this plugin stores opaque refresh tokens.
 const port = Number(process.env.PORT ?? 4000);
 const storageAdapter = new PrismaAdapter(new PrismaClient());
 const crypto = new CryptoEngine(accessSecret);

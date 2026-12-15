@@ -1,6 +1,6 @@
 import * as argon2 from '@node-rs/argon2';
 import * as jose from 'jose';
-import { createHash, randomBytes } from 'crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { OrgRole, TenantAccessTokenPayload } from './types.js';
 
 export interface TenantTokenClaims {
@@ -62,6 +62,12 @@ export class CryptoEngine {
 
   hashOpaqueToken(rawToken: string): string {
     return createHash('sha256').update(rawToken).digest('hex');
+  }
+
+  opaqueTokensMatch(leftHash: string, rightHash: string): boolean {
+    const left = Buffer.from(leftHash, 'utf8');
+    const right = Buffer.from(rightHash, 'utf8');
+    return left.length === right.length && timingSafeEqual(left, right);
   }
 }
 

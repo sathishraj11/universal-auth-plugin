@@ -60,6 +60,20 @@ test('registers a user and rejects duplicate email addresses with 409', async ()
   );
 });
 
+test('normalizes email addresses before lookup and account creation', async () => {
+  const { service } = createHarness();
+  const result = await service.register('  Person@Example.COM  ', 'correct horse battery staple');
+
+  assert.equal(result.user.email, 'person@example.com');
+  const tokens = await service.login('PERSON@EXAMPLE.COM', 'correct horse battery staple');
+  assert.ok(tokens.accessToken);
+
+  await assert.rejects(
+    service.register('person@example.com', 'another password'),
+    hasAuthError(409, 'USER_ALREADY_EXISTS')
+  );
+});
+
 test('logs in with a valid password and rejects an invalid password with 401', async () => {
   const { service } = createHarness();
   await service.register('person@example.com', 'correct horse battery staple');
@@ -93,6 +107,21 @@ test('rotates a refresh token and invalidates the session after a token mismatch
     hasAuthError(401, 'INVALID_TOKEN')
   );
   assert.equal(await adapter.findSessionById(session.id), null);
+});
+
+test('logs out only when the session refresh token matches', async () => {
+  const { adapter, service } = createHarness();
+  await service.register('person@example.com', 'correct horse battery staple');
+  const tokens = await service.login('person@example.com', 'correct horse battery staple');
+
+  await assert.rejects(
+    service.logout(tokens.sessionId, 'not-the-refresh-token'),
+    hasAuthError(401, 'INVALID_TOKEN')
+  );
+  assert.ok(await adapter.findSessionById(tokens.sessionId));
+
+  await service.logout(tokens.sessionId, tokens.refreshToken);
+  assert.equal(await adapter.findSessionById(tokens.sessionId), null);
 });
 
 test('sends and consumes a hashed, single-use email verification token', async () => {
@@ -152,6 +181,32 @@ test('sends password reset instructions without account enumeration and revokes 
     service.resetPassword(resetEmail.token, 'another password'),
     hasAuthError(400, 'INVALID_TOKEN')
   );
+});
+
+test('removes a password reset token when email delivery fails', async () => {
+  const adapter = new CapturingInMemoryAdapter();
+  const crypto = new CryptoEngine('auth-service-test-secret');
+  const emailProvider: EmailProvider = {
+    async sendVerificationEmail() {},
+    async sendPasswordResetEmail() {
+      throw new Error('email provider unavailable');
+    },
+  };
+  const service = new AuthService(
+    adapter,
+    crypto,
+    { jwtSecret: 'auth-service-test-secret', emailVerificationRequired: false },
+    emailProvider
+  );
+  await service.register('person@example.com', 'correct horse battery staple');
+
+  await assert.rejects(
+    service.requestPasswordReset('person@example.com'),
+    /email provider unavailable/
+  );
+
+  const storedTokens = [...(adapter as unknown as { tokens: Map<string, Session> }).tokens.values()];
+  assert.equal(storedTokens.length, 0);
 });
 
 test('creates organizations with unique slugs and assigns the creator as owner', async () => {

@@ -16,6 +16,11 @@ export const refreshBodySchema = z.object({
   refreshToken: z.string().trim().min(1).max(512).optional(),
 }).strict();
 
+export const logoutBodySchema = z.object({
+  sessionId: z.string().trim().min(1).max(256),
+  refreshToken: z.string().trim().min(1).max(512).optional(),
+}).strict();
+
 export const verifyEmailBodySchema = z.object({
   token: z.string().trim().min(1).max(512),
 }).strict();

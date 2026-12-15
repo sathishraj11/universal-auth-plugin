@@ -9,6 +9,20 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: auth_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ci -d auth_ci"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/auth_ci
 
@@ -16,9 +30,40 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 20.19
           cache: npm
       - run: npm ci
+      - run: npm ci
+        working-directory: web
+      - run: npm ci
+        working-directory: examples/b2b-starter
+      - run: npm audit --audit-level=low
+      - run: npm audit --audit-level=low
+        working-directory: web
+      - run: npm audit --audit-level=low
+        working-directory: examples/b2b-starter
       - run: npm run typecheck
+      - run: npm run db:migrate
       - run: npm test
       - run: npm run build
+      - run: npm run build
+        working-directory: web
+      - run: npm --prefix web test
+      - run: npm run lint
+        working-directory: web
+      - run: npm exec prisma generate -- --schema prisma/schema.prisma
+        working-directory: examples/b2b-starter
+      - run: DATABASE_URL=file:./dev.db npm exec prisma db push -- --schema prisma/schema.prisma
+        working-directory: examples/b2b-starter
+      - run: |
+          DATABASE_URL=file:./dev.db JWT_ACCESS_SECRET=ci-only-secret-that-is-at-least-32-bytes npm exec tsx -- src/server.ts > /tmp/b2b-starter.log 2>&1 &
+          echo $! > /tmp/b2b-starter.pid
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if curl --silent --output /dev/null http://127.0.0.1:4000/api/auth/register; then
+              break
+            fi
+            sleep 1
+          done
+          npm run smoke
+          kill "$(cat /tmp/b2b-starter.pid)"
+        working-directory: examples/b2b-starter
