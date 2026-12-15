@@ -6,6 +6,8 @@ This repository includes a React setup builder that generates a configuration gu
 
 For the product story, client-facing demo script, and implementation boundaries, see the [Product Demo Brief](./PRODUCT_DEMO_BRIEF.md).
 
+For the public Vercel/Render demo deployment, see the [Deployment Guide](./DEPLOYMENT.md).
+
 ## Architecture
 
 - **Core:** `AuthService`, `OAuthService`, `CryptoEngine`, domain types, and the `StorageAdapter` port.
