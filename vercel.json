@@ -7,7 +7,7 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "https://universal-auth-api.onrender.com/api/$1"
+      "destination": "https://universal-auth-api-vnsv.onrender.com/api/$1"
     },
     {
       "source": "/(.*)",

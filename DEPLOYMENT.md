@@ -41,7 +41,7 @@ Render creates the PostgreSQL database, applies migrations at startup, generates
 3. Verify the setup builder loads and `/demo` opens the working auth flow.
 4. Register and sign in with a disposable test account.
 
-The repository's `vercel.json` proxies `/api/*` to the Render service name `universal-auth-api`. If Render assigns a different URL, update that destination before deploying the frontend.
+The repository's `vercel.json` proxies `/api/*` to the deployed Render service URL. If that URL changes, update the destination before deploying the frontend.
 
 Vercel proxies `/api/*` to Render so the browser receives a same-origin refresh cookie.
 
