@@ -43,6 +43,10 @@ export class InMemoryAdapter implements StorageAdapter {
     return user;
   }
 
+  async deleteUser(userId: string): Promise<void> {
+    this.users.delete(userId);
+  }
+
   async updateUserVerification(userId: string, verified: boolean): Promise<void> {
     const user = this.users.get(userId);
     if (user) {

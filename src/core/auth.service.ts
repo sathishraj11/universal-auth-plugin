@@ -80,13 +80,19 @@ export class AuthService {
       rawVerificationToken = rawToken;
       const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
       
-      await this.adapter.saveVerificationToken({
+      const verificationToken = await this.adapter.saveVerificationToken({
         userId: user.id,
         tokenHash,
         purpose: 'EMAIL_VERIFICATION',
         expiresAt,
       });
-      await this.requireEmailProvider().sendVerificationEmail(user.email, rawToken);
+      try {
+        await this.requireEmailProvider().sendVerificationEmail(user.email, rawToken);
+      } catch (error) {
+        await this.adapter.deleteVerificationToken(verificationToken.id);
+        await this.adapter.deleteUser(user.id);
+        throw error;
+      }
     }
 
     return { user, verificationToken: rawVerificationToken };

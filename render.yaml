@@ -21,7 +21,7 @@ services:
       - key: REFRESH_TOKEN_TTL
         value: 7d
       - key: EMAIL_VERIFICATION_REQUIRED
-        value: true
+        value: false
       - key: RESEND_API_KEY
         sync: false
       - key: RESEND_FROM_EMAIL

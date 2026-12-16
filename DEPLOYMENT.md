@@ -7,6 +7,8 @@ This deployment publishes the setup builder and auth demo as two services:
 
 It is a public demo, not a hosted authentication service for other people's applications. Demo data is disposable and must not be used for real accounts or personal information.
 
+The demo currently disables email verification because it has no verified sending domain. Password-reset email remains unavailable until a verified domain is configured. Enable `EMAIL_VERIFICATION_REQUIRED=true` before treating the deployment as a production identity service.
+
 ## Before deployment
 
 You need:

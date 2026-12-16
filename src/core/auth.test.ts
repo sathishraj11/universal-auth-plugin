@@ -74,6 +74,30 @@ test('normalizes email addresses before lookup and account creation', async () =
   );
 });
 
+test('removes a newly-created account when verification email delivery fails', async () => {
+  const adapter = new CapturingInMemoryAdapter();
+  const crypto = new CryptoEngine('auth-service-test-secret');
+  const emailProvider: EmailProvider = {
+    async sendVerificationEmail() {
+      throw new Error('email provider unavailable');
+    },
+    async sendPasswordResetEmail() {},
+  };
+  const service = new AuthService(
+    adapter,
+    crypto,
+    { jwtSecret: 'auth-service-test-secret', emailVerificationRequired: true },
+    emailProvider
+  );
+
+  await assert.rejects(
+    service.register('person@example.com', 'correct horse battery staple'),
+    /email provider unavailable/
+  );
+
+  assert.equal(await adapter.findUserByEmail('person@example.com'), null);
+});
+
 test('logs in with a valid password and rejects an invalid password with 401', async () => {
   const { service } = createHarness();
   await service.register('person@example.com', 'correct horse battery staple');

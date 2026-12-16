@@ -15,6 +15,7 @@ export interface StorageAdapter {
   findUserById(id: string): Promise<User | null>;
   findUserByEmail(email: string): Promise<User | null>;
   createUser(data: CreateUserDto): Promise<User>;
+  deleteUser(userId: string): Promise<void>;
   updateUserVerification(userId: string, verified: boolean): Promise<void>;
   updateUserPassword(userId: string, newPasswordHash: string): Promise<void>;
 

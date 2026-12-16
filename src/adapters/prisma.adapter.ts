@@ -33,6 +33,10 @@ export class PrismaAdapter implements StorageAdapter {
     return this.prisma.user.create({ data });
   }
 
+  async deleteUser(userId: string): Promise<void> {
+    await this.prisma.user.deleteMany({ where: { id: userId } });
+  }
+
   async updateUserVerification(userId: string, verified: boolean): Promise<void> {
     await this.prisma.user.updateMany({
       where: { id: userId },
