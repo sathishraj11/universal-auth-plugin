@@ -15,8 +15,8 @@ CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
 
 CREATE TABLE "Organization" (
     "id" TEXT NOT NULL,
-    "name" TEXT NOT NOT NULL,
-    "slug" TEXT NOT NOT NULL,
+    "name" TEXT NOT NULL,
+    "slug" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "Organization_pkey" PRIMARY KEY ("id")
@@ -26,7 +26,7 @@ CREATE UNIQUE INDEX "Organization_slug_key" ON "Organization"("slug");
 
 CREATE TABLE "OrganizationMember" (
     "id" TEXT NOT NULL,
-    "userId" TEXT NOT NOT NULL,
+    "userId" TEXT NOT NULL,
     "organizationId" TEXT NOT NULL,
     "role" "OrgRole" NOT NULL DEFAULT 'MEMBER',
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
