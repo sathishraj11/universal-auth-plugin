@@ -50,6 +50,7 @@
     "typecheck": "prisma generate --schema prisma/schema.prisma && tsc --noEmit -p tsconfig.json",
     "db:migrate": "prisma migrate deploy --schema prisma/schema.prisma",
     "db:migrate:create": "prisma migrate dev --schema prisma/schema.prisma",
+    "start:production": "prisma migrate deploy --schema prisma/schema.prisma && node dist/server.js",
     "changeset": "changeset",
     "version-packages": "changeset version",
     "start": "node dist/server.js",

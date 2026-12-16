@@ -4,7 +4,7 @@ services:
     runtime: docker
     plan: free
     healthCheckPath: /api/health
-    dockerCommand: sh -c "npm run db:migrate && node dist/server.js"
+    dockerCommand: npm run start:production
     envVars:
       - key: NODE_ENV
         value: production
